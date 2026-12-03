@@ -113,6 +113,7 @@ function spOnUserChange() {
   spLoadToken();
   if (!SP.token && SP.player) { SP.player.disconnect(); Object.assign(SP, { player: null, deviceId: null, status: 'off', state: null }); drawSpPlayer(); }
   else if (SP.token && !SP.player) spInitPlayer();
+  spAutoPhoto();
 }
 
 const firstItem = arr => (arr || []).filter(Boolean)[0];
@@ -274,12 +275,28 @@ async function spRecentSection() {
   } catch { return ''; }
 }
 
+// foto de perfil: puxa a do Spotify (sozinho, a não ser que a pessoa tenha tirado a foto de propósito)
+async function spSyncPhoto(force = false) {
+  if (!SP.token || !state.me || (!force && state.me.photoOff)) return false;
+  const me = await sp('GET', '/me');
+  const img = (me.images || []).slice().sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+  if (!img?.url) return false;
+  if (img.url !== state.me.photo || force) {
+    await api('PUT', '/api/me', { photo: img.url });
+    state.me.photo = img.url; state.me.photoOff = false;
+    renderAccount();
+  }
+  return true;
+}
+const spAutoPhoto = () => spSyncPhoto().catch(() => {});
+
 async function spInit() {
   try { SP.clientId = (await api('GET', '/api/config')).spotifyClientId; } catch {}
   if (!SP.clientId) return;
   await spHandleCallback();
   spLoadToken();
   spInitPlayer();
+  spAutoPhoto();
 }
 
 // clicar num código marcado como .copy copia o texto

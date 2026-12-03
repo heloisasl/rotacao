@@ -372,3 +372,84 @@ h2.sec a { color: var(--muted); text-transform: none; letter-spacing: 0; }
 .hline ul { margin: 4px 0 0; padding-left: 18px; }
 .hline li { margin: 2px 0; }
 .hwhen { font-size: 12px; padding-top: 2px; }
+
+/* ---------- celular ---------- */
+.nav i { display: none; font-style: normal; }
+@media (hover: none) { .cplay { opacity: 1; transform: none; } }
+@media (max-width: 860px) {
+  .wrap { padding: 0 14px; }
+  body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  /* topo: logo + conta numa linha, busca embaixo */
+  .top-in { display: grid; grid-template-columns: auto 1fr; padding: 8px 14px 10px; gap: 8px 10px; }
+  .logo { font-size: 19px; }
+  .account { justify-self: end; gap: 14px; grid-row: 1; grid-column: 2; }
+  .account .lbl { display: none; }
+  .account .sp-link { font-size: 18px; }
+  .search { grid-column: 1 / -1; grid-row: 2; }
+  .search input { padding: 9px 16px; font-size: 16px; }   /* 16px evita o zoom automático do iPhone */
+  /* menu vira barra de abas fixa no rodapé */
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; background: var(--bg2); border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; overflow: visible;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  .nav a { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; border-radius: 10px;
+    font-size: 11px; white-space: nowrap; background: none !important; }
+  .nav a i { display: block; font-size: 19px; line-height: 1.2; }
+  .nav a.on { color: var(--accent); }
+  /* players ficam acima da barra de abas */
+  .spplayer { bottom: calc(58px + env(safe-area-inset-bottom)); padding: 8px 12px; gap: 10px; }
+  .spplayer img { width: 40px; height: 40px; }
+  .player { bottom: calc(68px + env(safe-area-inset-bottom)); max-width: calc(100% - 20px); }
+  .toast { top: auto; bottom: calc(80px + env(safe-area-inset-bottom)); max-width: calc(100% - 28px); text-align: center; }
+  h1 { font-size: 26px; }
+  .modal-bg { padding: 10px; align-items: flex-end; }
+  .modal { padding: 18px; max-height: calc(100vh - 20px); overflow: auto; }
+  input, select, textarea { font-size: 16px; }
+}
+@media (max-width: 860px) {
+  .uhead { grid-template-columns: auto 1fr; gap: 12px 14px; padding-top: 20px; }
+  .uhead > .av { width: 64px !important; height: 64px !important; font-size: 26px !important; }
+  .uhead h1 { font-size: 24px; }
+  .uhead .ucounts, .uhead > div:last-child { grid-column: 1 / -1; }
+  .uhead .ucounts { justify-content: space-between; }
+}
+img.av { object-fit: cover; background: var(--bg3); }
+.photo-row { align-items: center; gap: 12px; margin-bottom: 6px; }
+.urows { display: flex; flex-direction: column; }
+.urow { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.urow > .muted { font-size: 12px; }
+@media (max-width: 860px) { .urow { grid-template-columns: 1fr auto; } .urow > .muted { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 860px) {
+  .tabs { scrollbar-width: none; margin: 18px 0 16px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { white-space: nowrap; padding: 10px 11px; }
+}
+@media (max-width: 860px) {
+  /* linhas de faixa: flex em vez de grade (as colunas vazias somem sozinhas) */
+  .trow, .trow.hrow-p, .plist .trow { display: flex; gap: 10px; padding-left: 4px; padding-right: 4px; }
+  .trow > * { flex: none; }
+  .trow .tn { width: 18px; }
+  .trow .tcov { display: block; width: 34px; height: 34px; }
+  .trow .tt { flex: 1 1 auto; min-width: 0; }
+  .trow .ta { display: block; flex: 0 1 auto; max-width: 34%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trow .td { font-size: 12px; }
+  .trow.hrow-p .td:last-child { display: none; }   /* no histórico, mostra a data e esconde a duração */
+  .trow .tr .stars { font-size: 12px; }
+}
+@media (max-width: 860px) {
+  /* histórico: música em cima, artista embaixo, data à direita */
+  .trow.hrow-p { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; }
+  .trow.hrow-p > span:empty { display: none; }
+  .trow.hrow-p .tcov { grid-row: 1 / span 2; grid-column: 1; }
+  .trow.hrow-p .tt { grid-column: 2; grid-row: 1; }
+  .trow.hrow-p .ta { grid-column: 2; grid-row: 2; max-width: none; font-size: 12px; }
+  .trow.hrow-p .td { grid-column: 3; grid-row: 1 / span 2; }
+}
+/* telas médias (tablet, notebook pequeno) */
+.nav a, .account a { white-space: nowrap; }
+@media (min-width: 861px) and (max-width: 1100px) {
+  .top-in { gap: 14px; }
+  .nav a { padding: 6px 9px; }
+  .search input { width: 170px; }
+  .account { gap: 10px; }
+  .account .lbl { display: none; }
+}

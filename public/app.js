@@ -65,7 +65,10 @@ function remember(type, id, item) { itemCache[key(type, id)] = item; return item
 function avatar(u, size = 24) {
   if (!u || !size) return '';
   let h = 0; for (const c of u.username) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return `<span class="av" style="width:${size}px;height:${size}px;font-size:${size * .45}px;background:hsl(${h},50%,58%)">${esc((u.name || u.username)[0].toUpperCase())}</span>`;
+  const letter = `<span class="av" style="width:${size}px;height:${size}px;font-size:${size * .45}px;background:hsl(${h},50%,58%)">${esc((u.name || u.username)[0].toUpperCase())}</span>`;
+  // foto do Spotify; se ela não carregar (link expirado), volta para a inicial
+  if (u.photo) return `<img class="av" src="${esc(u.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:${size}px;height:${size}px" data-fallback="${esc(letter)}" onerror="this.outerHTML=this.dataset.fallback">`;
+  return letter;
 }
 function userLink(u, size = 20) {
   return u ? `<a class="ulink" href="#/u/${u.username}">${avatar(u, size)}<span>${esc(u.name)}</span></a>` : '';
@@ -525,7 +528,7 @@ async function albumTrackRefs(albumId) {
 // histórico de alterações da playlist
 function histLine(h, l, edit) {
   const who = h.user ? userLink(h.user, 18) : 'alguém';
-  const tgt = h.targetUser ? '@' + esc(h.targetUser.username) : 'alguém';
+  const tgt = h.targetUser ? '@' + esc(h.targetUser.username) : h.targetName ? '@' + esc(h.targetName) + ' (conta excluída)' : 'alguém';
   const inList = new Set(l.items.map(i => i.type + ':' + i.itemId));
   const names = (items, back) => items.slice(0, 8).map(i => {
     const t = `<a href="#/${i.type}/${i.itemId}">${esc(i.item?.title || '?')}</a> <span class="muted">· ${esc(i.item?.artist || '')}</span>`;
@@ -803,6 +806,9 @@ function openProfileEditor() {
   const m = showModal(`
     <div style="grid-column:1/-1"><form>
       <div class="kind">Editar perfil</div>
+      <div class="row photo-row">${avatar(state.me, 56)}
+        ${SP.token ? '<button type="button" class="btn sm ghost" id="spPhoto">Usar foto do Spotify</button>' : '<span class="muted" style="font-size:13px">Conecte o Spotify para usar a foto de lá.</span>'}
+        ${state.me.photo ? '<button type="button" class="linkbtn" id="rmPhoto">remover foto</button>' : ''}</div>
       <label>Nome<input name="name" value="${esc(state.me.name)}" maxlength="60" required></label>
       <label>Sobre você<textarea name="bio" maxlength="1000" placeholder="Seus gêneros favoritos, o que está ouvindo…">${esc(state.me.bio)}</textarea></label>
       <div class="foot"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn">Salvar</button></div>
@@ -812,6 +818,14 @@ function openProfileEditor() {
     try { await api('PUT', '/api/me', { name: e.target.name.value, bio: e.target.bio.value }); closeModal(); toast('Perfil atualizado'); await rerender(); }
     catch (err) { toast(err.message); }
   };
+  const photoDone = async msg => { closeModal(); toast(msg); await refresh(); await rerender(); };
+  $('#spPhoto', m)?.addEventListener('click', async () => {
+    try { if (await spSyncPhoto(true)) await photoDone('Foto do Spotify aplicada'); else toast('Sua conta Spotify não tem foto de perfil'); }
+    catch (err) { toast(err.message); }
+  });
+  $('#rmPhoto', m)?.addEventListener('click', async () => {
+    try { await api('PUT', '/api/me', { photo: '' }); await photoDone('Foto removida'); } catch (err) { toast(err.message); }
+  });
 }
 
 // ---------- ações (delegação) ----------
@@ -883,7 +897,7 @@ $('#searchForm').onsubmit = e => {
 async function adminPage() {
   if (!requireLogin()) return '';
   if (!state.me.isAdmin) return '<div class="empty">Só a administradora (a primeira conta criada) vê esta página.</div>';
-  const st = await api('GET', '/api/admin/status');
+  const [st, users] = await Promise.all([api('GET', '/api/admin/status'), api('GET', '/api/admin/users')]);
   const n = v => v.toLocaleString('pt-BR');
   return {
     html: `
@@ -898,6 +912,14 @@ async function adminPage() {
     </div>
     ${st.pendingGenres ? `<p class="muted">Identificando gêneros de ${n(st.pendingGenres)} escutas em segundo plano.</p>` : ''}
     <div class="panel" style="max-width:680px;margin-top:24px">
+      <h3>Contas (${users.length})</h3>
+      <div class="urows">${users.map(u => `<div class="urow">
+        ${userLink(u, 30)}
+        <span class="muted">@${esc(u.username)} · ${plural(u.entries, 'avaliação', 'avaliações')} · ${plural(u.plays, 'escuta', 'escutas')} · ${plural(u.lists, 'playlist', 'playlists')}${u.lastSeen ? ' · usou em ' + fmtDate(u.lastSeen) : ''}</span>
+        ${u.isAdmin ? '<span class="badge">dona</span>' : `<button class="btn sm danger" data-deluser="${esc(u.username)}" data-n="${esc(u.name)}">Excluir</button>`}
+      </div>`).join('')}</div>
+    </div>
+    <div class="panel" style="max-width:680px;margin-top:20px">
       <h3>Baixar backup</h3>
       <p class="muted">Um arquivo com tudo: contas, avaliações, escutas, playlists (com o histórico de alterações), mensagens e configurações.
         Guarde em lugar seguro: ele tem os dados de login de todo mundo (as senhas estão protegidas por hash, mas mesmo assim não compartilhe).</p>
@@ -912,6 +934,17 @@ async function adminPage() {
     </div>
     <p style="margin-top:20px"><a href="#/spotify">Configuração do Spotify →</a></p>`,
     after() {
+      document.querySelectorAll('[data-deluser]').forEach(b => b.onclick = async () => {
+        const u = b.dataset.deluser;
+        if (!confirm(`Excluir a conta de ${b.dataset.n} (@${u})?
+
+Somem junto: avaliações, escutas, playlists criadas por essa pessoa, mensagens trocadas com ela e quem ela segue.
+Nas playlists de outras pessoas, ela deixa de ser colaboradora.
+
+Não dá para desfazer (só restaurando um backup antigo).`)) return;
+        try { await api('DELETE', '/api/admin/users/' + u); toast(`@${u} foi excluída`); router(true); }
+        catch (err) { toast(err.message); }
+      });
       $('#restoreForm').addEventListener('submit', async e => {
         e.preventDefault();
         const file = e.target.f.files[0], msg = $('#restoreMsg');
@@ -939,7 +972,7 @@ O que existe aqui agora será apagado.`)) return;
 function renderAccount() {
   const me = state.me;
   $('#account').innerHTML = me
-    ? `<a href="#/spotify" class="nav-l sp-link ${SP.token ? (SP.status === 'error' ? 'err' : 'on') : ''}" title="Spotify">● Spotify</a><a href="#/mensagens" class="nav-l inbox" title="Mensagens">✉${me.unread ? `<span class="dot">${me.unread}</span>` : ''}</a>${me.isAdmin ? '<a href="#/admin" class="nav-l" title="Administração e backup">⚙</a>' : ''}<a href="#/u/${me.username}" class="me" title="Seu perfil">${avatar(me, 30)}</a><button class="linkbtn" data-action="logout">sair</button>`
+    ? `<a href="#/spotify" class="nav-l sp-link ${SP.token ? (SP.status === 'error' ? 'err' : 'on') : ''}" title="Spotify">●<span class="lbl"> Spotify</span></a><a href="#/mensagens" class="nav-l inbox" title="Mensagens">✉${me.unread ? `<span class="dot">${me.unread}</span>` : ''}</a>${me.isAdmin ? '<a href="#/admin" class="nav-l" title="Administração e backup">⚙</a>' : ''}<a href="#/u/${me.username}" class="me" title="Seu perfil">${avatar(me, 30)}</a><button class="linkbtn" data-action="logout">sair</button>`
     : `<a class="btn sm" href="#/entrar">Entrar</a>`;
 }
 

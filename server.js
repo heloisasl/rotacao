@@ -59,7 +59,9 @@ function cookies(req) {
 
 // ---------- contas ----------
 const hashPass = (pass, salt) => crypto.scryptSync(pass, salt, 64).toString('hex');
-const pub = u => u && { id: u.id, username: u.username, name: u.name, bio: u.bio || '', createdAt: u.createdAt, listening: u.listening || 'followers' };
+const pub = u => u && { id: u.id, username: u.username, name: u.name, bio: u.bio || '', photo: u.photo || '', createdAt: u.createdAt, listening: u.listening || 'followers' };
+// fotos de perfil: só endereços de imagem do Spotify (e do Facebook, para contas Spotify ligadas a ele)
+const PHOTO_OK = /^https:\/\/([\w-]+\.)*(scdn\.co|spotifycdn\.com|fbcdn\.net|fbsbx\.com)\/[^\s"'<>]{1,400}$/;
 const follows = (a, b) => db.follows.some(f => f.follower === a && f.following === b);
 // quem pode ver a escuta (gráficos e histórico) de u
 const canSeeListening = (viewer, u) => !!viewer && (viewer.id === u.id || (u.listening !== 'private' && follows(viewer.id, u.id)));
@@ -198,6 +200,7 @@ async function runEnrich() {
   while (enrichQueue.length) {
     const p = enrichQueue.shift();
     const { info, cached } = await lookupTrack(p);
+    if (p.gone) continue;   // escuta apagada enquanto procurava o gênero
     if (info) {
       Object.assign(p, { itemId: p.itemId || info.itemId || null, albumId: info.albumId || null, artistId: info.artistId || null, genre: info.genre });
       store.markPlay(p);
@@ -207,6 +210,14 @@ async function runEnrich() {
     if (!cached) await sleep(350);   // respeita o limite de requisições do Deezer
   }
   enriching = false;
+}
+// apaga escutas (do banco e da fila de gêneros)
+function dropPlays(test) {
+  const gone = db.plays.filter(test);
+  gone.forEach(p => { p.gone = true; store.dropPlay(p); });
+  for (let i = enrichQueue.length - 1; i >= 0; i--) if (enrichQueue[i].gone) enrichQueue.splice(i, 1);
+  db.plays = db.plays.filter(p => !p.gone);
+  return gone.length;
 }
 function queueEnrich(p) { if (p.genre === undefined) { enrichQueue.push(p); runEnrich(); } }
 
@@ -241,7 +252,7 @@ route('POST', '/api/auth/logout', async ({ req }) => {
 });
 const isAdmin = u => !!u && db.users[0]?.id === u.id;   // a primeira conta criada administra o app
 const unreadOf = u => db.shares.filter(s => s.unread.includes(u.id)).length;
-route('GET', '/api/me', async ({ user }) => [200, user && { ...pub(user), isAdmin: isAdmin(user), unread: unreadOf(user) }]);
+route('GET', '/api/me', async ({ user }) => [200, user && { ...pub(user), isAdmin: isAdmin(user), unread: unreadOf(user), photoOff: !!user.photoOff }]);
 route('GET', '/api/config', async () => [200, { spotifyClientId: config.spotifyClientId || null }]);
 
 // administração: backup e restauração (só a primeira conta criada)
@@ -256,6 +267,38 @@ route('GET', '/api/admin/backup', async ({ user }) => {
   const { sessions, ...data } = db;   // sessões abertas não vão para o backup
   const name = `rotacao-backup-${new Date().toISOString().slice(0, 10)}.json`;
   return [200, JSON.stringify({ app: 'rotacao', version: 1, exportedAt: new Date().toISOString(), data }), { 'Content-Disposition': `attachment; filename="${name}"` }];
+}, true);
+route('GET', '/api/admin/users', async ({ user }) => {
+  requireAdmin(user);
+  return [200, db.users.map(u => ({ ...pub(u), isAdmin: isAdmin(u),
+    entries: db.entries.filter(e => e.userId === u.id).length,
+    plays: db.plays.filter(p => p.userId === u.id).length,
+    lists: db.lists.filter(l => l.userId === u.id).length,
+    lastSeen: Object.keys(db.usage[u.id] || {}).sort().at(-1) || null }))];
+}, true);
+// a dona exclui uma conta e tudo o que é só dela
+route('DELETE', '/api/admin/users/([a-z0-9_]+)', async ({ user, params: [name] }) => {
+  requireAdmin(user);
+  const u = userByName(name);
+  if (!u) fail(404, 'Usuário não encontrado');
+  if (u.id === user.id) fail(400, 'Você não pode excluir a sua própria conta');
+  const id = u.id;
+  db.users = db.users.filter(x => x.id !== id);
+  for (const [k, s] of Object.entries(db.sessions)) if (s.userId === id) delete db.sessions[k];
+  db.entries = db.entries.filter(e => e.userId !== id);
+  db.watchlist = db.watchlist.filter(w => w.userId !== id);
+  db.follows = db.follows.filter(f => f.follower !== id && f.following !== id);
+  db.shares = db.shares.filter(s => s.from !== id && s.to !== id);
+  const lists = db.lists.filter(l => l.userId === id).length;
+  db.lists = db.lists.filter(l => l.userId !== id);
+  for (const l of db.lists) if ((l.collaborators || []).includes(id)) {
+    l.collaborators = l.collaborators.filter(x => x !== id);
+    logList(l, user, 'uninvite', { target: id, targetName: u.username });
+  }
+  const plays = dropPlays(p => p.userId === id);
+  delete db.usage[id];
+  saveDb();
+  return [200, { ok: true, lists, plays }];
 }, true);
 route('POST', '/api/admin/restore', async ({ user, body }) => {
   requireAdmin(user);
@@ -280,6 +323,12 @@ route('PUT', '/api/me', async ({ user, body }) => {
   if (body.name != null) user.name = String(body.name).trim().slice(0, 60) || user.username;
   if (body.bio != null) user.bio = String(body.bio).slice(0, 1000);
   if (body.listening != null) user.listening = body.listening === 'private' ? 'private' : 'followers';
+  if (body.photo != null) {
+    const p = String(body.photo);
+    if (p && !PHOTO_OK.test(p)) fail(400, 'Foto inválida');
+    user.photo = p || undefined;
+    user.photoOff = !p || undefined;   // tirou a foto de propósito: não colocar de novo sozinho
+  }
   saveDb(); return [200, pub(user)];
 }, true);
 
@@ -340,8 +389,7 @@ route('GET', '/api/users/([a-z0-9_]+)/history', async ({ params, user, url }) =>
   return [200, { plays: list.slice(0, 50).map(playOut), more: list.length > 50 }];
 });
 route('DELETE', '/api/plays', async ({ user }) => {
-  db.plays.filter(p => p.userId === user.id).forEach(store.dropPlay);
-  db.plays = db.plays.filter(p => p.userId !== user.id); saveDb();
+  dropPlays(p => p.userId === user.id); saveDb();
   return [200, { ok: true }];
 }, true);
 
