@@ -256,6 +256,7 @@ async function spotifyPage() {
     </div>
     <p class="muted" style="margin-top:16px">Regras do Spotify: precisa de Premium, e enquanto o app estiver em modo de desenvolvimento só funcionam até 5 contas cadastradas em <b>User Management</b> no painel do app.
     ${state.me.isAdmin ? ' <button class="linkbtn" data-action="spresetid">trocar Client ID</button>' : ''}</p>
+    ${state.me.isAdmin ? `<p class="muted">Redirect URI deste endereço (precisa estar no painel do app Spotify, igualzinho): <code class="copy" data-copy="${esc(spRedirect())}">${esc(spRedirect())}</code></p>` : ''}
   `;
 }
 
