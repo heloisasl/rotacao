@@ -230,7 +230,6 @@ async function spotifyPage() {
       </form>
       <p class="muted">Não é preciso o "Client secret", só o Client ID.</p>` : ''}`,
       after() {
-        document.querySelectorAll('.copy').forEach(c => c.onclick = () => { navigator.clipboard.writeText(c.dataset.copy); toast('Copiado'); });
         $('#clientForm')?.addEventListener('submit', async e => {
           e.preventDefault();
           try { const r = await api('PUT', '/api/config', { spotifyClientId: e.target.id.value }); SP.clientId = r.spotifyClientId; toast('Client ID salvo'); router(); }
@@ -282,3 +281,9 @@ async function spInit() {
   spLoadToken();
   spInitPlayer();
 }
+
+// clicar num código marcado como .copy copia o texto
+document.addEventListener('click', e => {
+  const c = e.target.closest('.copy');
+  if (c) { navigator.clipboard.writeText(c.dataset.copy); toast('Copiado'); }
+});
