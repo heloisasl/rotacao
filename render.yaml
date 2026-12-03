@@ -1,0 +1,15 @@
+# Configuração para o Render (https://render.com) — plano gratuito.
+# Os dados ficam no PostgreSQL (Neon): cole a "connection string" em DATABASE_URL.
+services:
+  - type: web
+    name: rotacao
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: NODE_VERSION
+        value: "22"

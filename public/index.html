@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rotação — diário de músicas</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23f2a65a'/><circle cx='50' cy='50' r='12' fill='%231a1622'/></svg>">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <a href="#/" class="logo"><span class="disc"></span>Rotação</a>
+      <nav class="nav">
+        <a href="#/" data-nav="home">Início</a>
+        <a href="#/para-voce" data-nav="foryou">Para você</a>
+        <a href="#/genres" data-nav="genres">Gêneros</a>
+        <a href="#/lists" data-nav="lists">Playlists</a>
+        <a href="#/members" data-nav="members">Membros</a>
+      </nav>
+      <form class="search" id="searchForm">
+        <input id="searchInput" type="search" placeholder="Buscar músicas, álbuns, artistas…" autocomplete="off">
+      </form>
+      <div class="account" id="account"></div>
+    </div>
+  </header>
+
+  <main class="wrap" id="view"></main>
+
+  <div class="player" id="player" hidden>
+    <img id="playerCover" alt="">
+    <div class="player-info"><strong id="playerTitle"></strong><span id="playerArtist"></span></div>
+    <button id="playerToggle" class="btn ghost">❚❚</button>
+    <span class="player-note">prévia de 30s</span>
+  </div>
+
+  <div class="spplayer" id="spPlayer" hidden></div>
+
+  <div class="modal-bg" id="modal" hidden></div>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="/spotify.js"></script>
+  <script src="/listening.js"></script>
+  <script src="/social.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

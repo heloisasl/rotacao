@@ -1,0 +1,16 @@
+{
+  "name": "rotacao",
+  "version": "1.0.0",
+  "description": "Diário e avaliações de músicas e álbuns, com dados da API do Deezer",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
