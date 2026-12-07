@@ -217,12 +217,14 @@ async function search(q) {
   const e = encodeURIComponent(q);
   const [al, tr, ar] = await Promise.all([dz(`/search/album?q=${e}&limit=12`), dz(`/search/track?q=${e}&limit=15`), dz(`/search/artist?q=${e}&limit=6`)]);
   if (!al.data.length && !tr.data.length && !ar.data.length) return `<div class="empty">Nada encontrado para “${esc(q)}”.</div>`;
-  return `
+  const top = tr.data[0];
+  return { after: liveInit, html: `
     <section class="hero"><h1>Resultados para “${esc(q)}”</h1></section>
     ${ar.data.length ? section('Artistas', `<div class="grid">${ar.data.map(artistCard).join('')}</div>`) : ''}
     ${al.data.length ? section('Álbuns', `<div class="grid">${al.data.map(a => card('album', a.id, albumItem(a))).join('')}</div>`) : ''}
     ${tr.data.length ? section('Faixas', `<div class="tracks">${tr.data.map(t => trackRow(t, null, { cover: true, artist: true })).join('')}</div>`) : ''}
-  `;
+    ${top ? liveSection(top, `Ao vivo: ${esc(top.title_short || top.title)} · ${esc(top.artist?.name)}`) : ''}
+  ` };
 }
 
 async function albumPage(id) {
@@ -259,7 +261,7 @@ async function albumPage(id) {
 async function trackPage(id) {
   const [t, c] = await Promise.all([dz('/track/' + id), api('GET', `/api/items/track/${id}`)]);
   const item = remember('track', id, trackItem(t));
-  return `
+  return { after: liveInit, html: `
     <div class="item-head">
       <img class="art" src="${esc(t.album?.cover_xl || t.album?.cover_big)}" alt="">
       <div>
@@ -280,8 +282,9 @@ async function trackPage(id) {
       </div>
       ${actionPanel('track', id)}
     </div>
+    ${liveSection(t, 'Ao vivo')}
     ${community(c)}
-  `;
+  ` };
 }
 
 async function artistPage(id) {
@@ -847,6 +850,8 @@ document.addEventListener('click', async e => {
   if (!b) return;
   const { action, type, id } = b.dataset;
   try {
+    if (action === 'ytlive') { if (requireLogin()) await liveSearch(b); return; }
+    if (action === 'ytliveplay') { if (requireLogin()) await ytPlay([id], liveLists[id][b.dataset.n]); return; }
     if (action === 'ytplay') { e.preventDefault(); if (requireLogin()) await ytPlay(b.dataset.ids.split(',')); return; }
     if (action === 'spplay') { e.preventDefault(); await spPlay(type, id); return; }
     if (action === 'spprev') return SP.player?.previousTrack();

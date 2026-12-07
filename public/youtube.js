@@ -18,7 +18,9 @@ function ytLoadApi() {
 }
 
 // ---------- fila ----------
-async function ytPlay(ids) {
+// fixed: um vídeo escolhido (show ao vivo), em vez do vídeo principal da música
+async function ytPlay(ids, fixed = null) {
+  YT_.fixed = fixed;
   YT_.queue = ids.slice(); YT_.fails = 0;
   audio.pause(); $('#player').hidden = true;
   try { SP.player?.pause()?.catch?.(() => {}); } catch {}
@@ -32,7 +34,7 @@ async function ytGo(i) {
   try { YT_.player?.stopVideo?.(); } catch {}
   ytDraw(); ytMessage('Procurando o vídeo…');
   try {
-    const [track, video] = await Promise.all([dz('/track/' + id), api('GET', '/api/youtube/' + id)]);
+    const [track, video] = await Promise.all([dz('/track/' + id), YT_.fixed ? { ...YT_.fixed } : api('GET', '/api/youtube/' + id)]);
     if (run !== YT_.run) return;
     YT_.track = track; YT_.video = video;
     ytDraw();
@@ -86,8 +88,8 @@ function ytOnError() {
   const alt = YT_.video.alts?.shift();
   if (alt) { YT_.video.videoId = alt; YT_.video.channel = ''; ytDraw(); return ytStart(alt); }   // tenta o vídeo reserva
   if (YT_.i < YT_.queue.length - 1 && YT_.fails++ < 10) { toast('Esse vídeo não toca aqui, pulando'); ytGo(YT_.i + 1); return; }
-  ytMessage(`Esse vídeo não pode tocar fora do YouTube. <a href="https://www.youtube.com/watch?v=${esc(YT_.video.videoId)}" target="_blank" rel="noopener"><b>Abrir no YouTube ↗</b></a> ou cole outro link abaixo.`);
-  $('#ytEdit').hidden = false;
+  ytMessage(`Esse vídeo não pode tocar fora do YouTube. <a href="https://www.youtube.com/watch?v=${esc(YT_.video.videoId)}" target="_blank" rel="noopener"><b>Abrir no YouTube ↗</b></a>${YT_.fixed ? '' : ' ou cole outro link abaixo.'}`);
+  $('#ytEdit').hidden = !!YT_.fixed;
 }
 
 // ---------- histórico: conta depois de 30 segundos tocando ----------
@@ -124,6 +126,7 @@ function ytDraw() {
   $('#ytPrev').disabled = YT_.i === 0;
   $('#ytNext').disabled = YT_.i >= n - 1;
   $('#ytEdit').hidden = true;
+  $('#ytSwap').hidden = !!YT_.fixed;
   $('#ytForm').reset();
   $('#ytAuto').hidden = !YT_.video?.manual;
 }
@@ -149,3 +152,31 @@ document.getElementById('ytAuto').onclick = async () => {
   const i = YT_.i, id = YT_.queue[i];
   try { await api('DELETE', '/api/youtube/' + id); if (YT_.queue[i] === id) ytGo(i); } catch (err) { toast(err.message); }
 };
+
+// ---------- shows ao vivo ----------
+const liveSection = (t, title) => section(title, `<div class="live" data-live="${t.id}" data-q="${esc(`${t.artist?.name || ''} ${t.title_short || t.title} ao vivo`)}"></div>`);
+const liveLists = {};
+function liveDraw(el, r) {
+  const more = `<a class="muted" href="https://www.youtube.com/results?search_query=${encodeURIComponent(el.dataset.q)}" target="_blank" rel="noopener">procurar no YouTube ↗</a>`;
+  const id = el.dataset.live;
+  if (r.list?.length) {
+    liveLists[id] = r.list;
+    el.innerHTML = `<div class="live-grid">${r.list.map((v, i) => `<button class="lv" data-action="ytliveplay" data-id="${id}" data-n="${i}">
+      <span class="lv-img"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(v.videoId)}/mqdefault.jpg" alt=""><i>▶</i><em>${fmtMs(v.secs * 1000)}</em></span>
+      <b>${esc(v.title)}</b><small>${esc(v.channel)}${v.official ? ' <span class="badge">oficial</span>' : ''}</small></button>`).join('')}</div>`;
+  } else if (r.list) el.innerHTML = `<p class="muted">Não achei apresentações ao vivo desta música. ${more}</p>`;
+  else if (r.reason) el.innerHTML = `<p class="muted">${{ nokey: 'A busca do YouTube ainda não foi ligada.', quota: 'O limite de buscas de hoje acabou. Tente amanhã.' }[r.reason] || 'O YouTube não respondeu.'} ${more}</p>`;
+  else el.innerHTML = `<button class="btn ghost" data-action="ytlive" data-id="${id}">🎤 Ver shows ao vivo</button>`;
+}
+// ao abrir a página: mostra os shows já encontrados, ou o botão para procurar
+function liveInit() {
+  document.querySelectorAll('[data-live]').forEach(async el => {
+    try { liveDraw(el, await api('GET', `/api/youtube/${el.dataset.live}/live`)); } catch { liveDraw(el, { list: null }); }
+  });
+}
+async function liveSearch(btn) {
+  const el = btn.closest('[data-live]');
+  btn.disabled = true; btn.textContent = 'Procurando shows…';
+  try { liveDraw(el, await api('GET', `/api/youtube/${el.dataset.live}/live?buscar=1`)); }
+  catch (err) { liveDraw(el, { list: null }); toast(err.message); }
+}

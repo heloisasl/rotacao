@@ -86,6 +86,27 @@ async function findVideo(track, key) {
   return { videoId: v.id, title: v.snippet.title, channel: v.snippet.channelTitle, alts: ranked.slice(1, 5).map(x => x.v.id) };
 }
 
+// ---------- shows e apresentações ao vivo ----------
+const LIVE = / (ao vivo|en vivo|live|show|shows|concert|concerto|tour|turne|festival|unplugged|acustico|acoustic|session|sessions|tiny desk|performance|performs|performing|rock in rio|lollapalooza|the town|glastonbury|coachella|dvd) /;
+const NOT_LIVE = / (karaoke|cover|react|reaction|reacts|reacao|reagindo|tutorial|aula|playback|instrumental|lyrics?|letra|nightcore|slowed|sped up|8d|teaser|trailer|shorts|parodia|como tocar|drum cam|piano version) /;
+function isLive(v, track) {
+  const name = norm(track.title_short || track.title), artist = norm(track.artist?.name);
+  const title = ' ' + norm(v.snippet.title) + ' ';
+  if (!titleMatches(v, track) || / topic$/.test(norm(v.snippet.channelTitle))) return false;   // "Topic" é só o áudio
+  if (!isOfficial(v.snippet.channelTitle, track) && !(artist && title.includes(' ' + artist + ' '))) return false;
+  // tira o nome da música e do artista antes de procurar "live" e afins (ex.: a música "Live Forever")
+  let rest = title.replace(' ' + name + ' ', '  ');
+  if (artist) rest = rest.split(' ' + artist + ' ').join('  ');
+  return LIVE.test(rest) && !NOT_LIVE.test(rest) && secs(v.contentDetails?.duration) >= 60;
+}
+async function findLive(track, key) {
+  const q = (track.artist?.name || '') + ' ' + (track.title_short || track.title) + ' ao vivo live show';
+  const points = v => (isOfficial(v.snippet.channelTitle, track) ? 10 : 0) + (v.contentDetails?.licensedContent ? 4 : 0) + (v.contentDetails?.definition === 'hd' ? 1 : 0);
+  return (await searchVideos(q.trim(), key)).filter(v => isLive(v, track))
+    .map((v, i) => ({ v, p: points(v) - i / 10 })).sort((a, b) => b.p - a.p).slice(0, 8)   // empate: a ordem do YouTube
+    .map(({ v }) => ({ videoId: v.id, title: v.snippet.title, channel: v.snippet.channelTitle, secs: secs(v.contentDetails?.duration), official: isOfficial(v.snippet.channelTitle, track) }));
+}
+
 // confere um link colado (não precisa de chave): existe? pode tocar fora do YouTube?
 async function checkVideo(videoId) {
   const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + videoId), { signal: AbortSignal.timeout(10000) });
@@ -96,4 +117,4 @@ async function checkVideo(videoId) {
   return { videoId, title: String(j.title || '').slice(0, 300), channel: String(j.author_name || '').slice(0, 200) };
 }
 
-module.exports = { videoIdFrom, findVideo, checkVideo, testKey, isOfficial, YtError };
+module.exports = { videoIdFrom, findVideo, findLive, checkVideo, testKey, isOfficial, YtError };

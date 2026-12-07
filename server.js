@@ -363,6 +363,30 @@ route('PUT', '/api/youtube/(\\d{1,15})', async ({ user, params: [id], body }) =>
   db.videos[id] = { ...v, manual: true, by: user.id, at: new Date().toISOString() }; saveDb();
   return [200, ytOut(db.videos[id])];
 }, true);
+// shows ao vivo de uma música. Sem ?buscar=1 só devolve o que já está guardado (não gasta o limite diário)
+async function ytLive(id) {
+  if (!ytKey()) return { list: null, reason: 'nokey' };
+  if (Date.now() < ytPausedUntil) return { list: null, reason: 'quota' };
+  try {
+    const track = JSON.parse(await deezer('/track/' + id));
+    if (!track.id) return { list: null, reason: 'error' };
+    const list = await youtube.findLive(track, ytKey());
+    db.videos['live:' + id] = { list, at: new Date().toISOString() }; saveDb();
+    return { list };
+  } catch (err) {
+    if (err.reason === 'quota') { ytPausedUntil = Date.now() + 30 * 60e3; return { list: null, reason: 'quota' }; }
+    console.error('YouTube:', err.message);
+    return { list: null, reason: 'error' };
+  }
+}
+route('GET', '/api/youtube/(\\d{1,15})/live', async ({ user, url, params: [id] }) => {
+  const k = 'live:' + id, v = db.videos[k];
+  if (v && Date.now() - Date.parse(v.at) < (v.list.length ? YT_DAYS.found : YT_DAYS.missing) * 864e5) return [200, { list: v.list }];
+  if (!url.searchParams.get('buscar')) return [200, { list: null }];
+  if (!user) fail(401, 'Entre na sua conta para fazer isso');
+  if (!ytRunning.has(k)) ytRunning.set(k, ytLive(id).finally(() => ytRunning.delete(k)));
+  return [200, await ytRunning.get(k)];
+});
 // volta para o vídeo automático
 route('DELETE', '/api/youtube/(\\d{1,15})', async ({ params: [id] }) => {
   if (db.videos[id]?.manual) { delete db.videos[id]; saveDb(); }
