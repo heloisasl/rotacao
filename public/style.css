@@ -453,3 +453,36 @@ img.av { object-fit: cover; background: var(--bg3); }
   .account { gap: 10px; }
   .account .lbl { display: none; }
 }
+
+/* ---------- YouTube ---------- */
+.yt { background: none; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font: inherit; font-size: 11px; font-weight: 700;
+  padding: 4px 7px; cursor: pointer; white-space: nowrap; margin-left: 8px; vertical-align: middle; }
+.yt:hover { background: #e62117; border-color: #e62117; color: #fff; }
+.btn.ytb, .btn.ytb:hover { background: #d91c13; color: #fff; }
+.trow .tr { white-space: nowrap; text-align: right; }
+.ytbox { position: fixed; right: 16px; bottom: 16px; width: 380px; max-width: calc(100vw - 32px); z-index: 42; background: var(--bg2);
+  border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 12px 40px #000a; }
+.spplayer:not([hidden]) ~ .ytbox { bottom: 86px; }
+.yt-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 14px; }
+.yt-t { flex: 1; min-width: 0; line-height: 1.3; font-size: 14px; }
+.yt-t strong, .yt-t span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yt-t span { color: var(--muted); font-size: 12px; }
+.ytbox .sp-b:disabled { opacity: .3; cursor: default; }
+.yt-frame { aspect-ratio: 16 / 9; min-height: 200px; width: 100%; background: #000; }
+.yt-frame:empty { display: none; }
+.yt-frame iframe { width: 100%; height: 100%; display: block; border: 0; }
+.yt-msg { margin: 0; padding: 12px 14px; font-size: 13px; color: var(--muted); }
+.yt-msg b { color: var(--accent); }
+.yt-foot { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; }
+.yt-edit { padding: 0 12px 12px; }
+.yt-edit form { display: flex; gap: 8px; margin: 0 0 6px; }
+.yt-edit input { flex: 1; min-width: 0; background: var(--bg3); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 7px 10px; font: inherit; }
+body.yt-open { padding-bottom: 400px; }
+@media (max-width: 860px) {
+  .ytbox { left: 0; right: 0; width: auto; max-width: 460px; margin: 0 auto; border-radius: 14px 14px 0 0; bottom: calc(58px + env(safe-area-inset-bottom)); }
+  .spplayer:not([hidden]) ~ .ytbox { bottom: calc(118px + env(safe-area-inset-bottom)); }
+  .yt-head { padding: 4px 6px 4px 12px; }
+  .yt-foot { padding: 5px 12px; }
+  .yt { padding: 7px 8px; margin-left: 4px; }
+  body.yt-open { padding-bottom: 460px; }
+}

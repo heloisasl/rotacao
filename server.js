@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { createStore } = require('./store');
+const youtube = require('./youtube');
 
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
@@ -104,7 +105,7 @@ function cleanPlay(b) {
   const name = str(b.name, 300)?.trim(), artist = str(b.artist, 300)?.trim();
   if (!name || !artist) return null;
   return {
-    source: ['player', 'recent', 'file'].includes(b.source) ? b.source : 'player',
+    source: ['player', 'recent', 'file', 'youtube'].includes(b.source) ? b.source : 'player',
     name, artist, cover: str(b.cover, 500),
     isrc: /^[A-Z0-9]{12}$/i.test(b.isrc || '') ? b.isrc.toUpperCase() : null,
     spotifyId: /^[A-Za-z0-9]{22}$/.test(b.spotifyId || '') ? b.spotifyId : null,
@@ -259,7 +260,7 @@ route('GET', '/api/config', async () => [200, { spotifyClientId: config.spotifyC
 const requireAdmin = u => { if (!isAdmin(u)) fail(403, 'Só a administradora pode fazer isso'); };
 route('GET', '/api/admin/status', async ({ user }) => {
   requireAdmin(user);
-  return [200, { storage: store.mode, users: db.users.length, entries: db.entries.length, plays: db.plays.length, lists: db.lists.length, shares: db.shares.length, pendingGenres: enrichQueue.length }];
+  return [200, { storage: store.mode, youtubeKey: !!ytKey(), youtubeEnv: !!process.env.YOUTUBE_API_KEY, videos: Object.values(db.videos).filter(v => v.videoId).length, users: db.users.length, entries: db.entries.length, plays: db.plays.length, lists: db.lists.length, shares: db.shares.length, pendingGenres: enrichQueue.length }];
 }, true);
 route('GET', '/api/admin/backup', async ({ user }) => {
   requireAdmin(user);
@@ -318,6 +319,60 @@ route('PUT', '/api/config', async ({ user, body }) => {
   if (id && !/^[0-9a-f]{32}$/i.test(id)) fail(400, 'Client ID inválido: são 32 letras e números, copiados do painel do Spotify');
   config.spotifyClientId = id || null; saveConfig();
   return [200, { spotifyClientId: config.spotifyClientId }];
+}, true);
+// ---------- YouTube ----------
+// A chave fica só no servidor. Cada música é buscada uma vez e o vídeo vale para todo mundo.
+const ytKey = () => process.env.YOUTUBE_API_KEY || config.youtubeKey || null;
+const YT_DAYS = { found: 30, missing: 7 };   // o YouTube pede para renovar resultados de busca a cada 30 dias
+const ytRunning = new Map();
+let ytPausedUntil = 0;
+const ytOut = v => ({ videoId: v.videoId, title: v.title || '', alts: v.alts || [], manual: !!v.manual, reason: v.videoId ? null : 'notfound' });
+async function ytLookup(id) {
+  if (!ytKey()) return { videoId: null, reason: 'nokey' };
+  if (Date.now() < ytPausedUntil) return { videoId: null, reason: 'quota' };
+  try {
+    const track = JSON.parse(await deezer('/track/' + id));
+    if (!track.id) return { videoId: null, reason: 'error' };
+    const hit = await youtube.findVideo(track, ytKey());
+    if (!db.videos[id]?.manual) { db.videos[id] = { ...(hit || { videoId: null }), at: new Date().toISOString() }; saveDb(); }
+    return ytOut(db.videos[id]);
+  } catch (err) {
+    if (err.reason === 'quota') { ytPausedUntil = Date.now() + 30 * 60e3; return { videoId: null, reason: 'quota' }; }
+    console.error('YouTube:', err.message);
+    return { videoId: null, reason: 'error' };
+  }
+}
+route('GET', '/api/youtube/(\\d{1,15})', async ({ params: [id] }) => {
+  const v = db.videos[id];
+  const fresh = v && (v.manual || Date.now() - Date.parse(v.at) < (v.videoId ? YT_DAYS.found : YT_DAYS.missing) * 864e5);
+  if (fresh) return [200, ytOut(v)];
+  if (!ytRunning.has(id)) ytRunning.set(id, ytLookup(id).finally(() => ytRunning.delete(id)));
+  return [200, await ytRunning.get(id)];
+}, true);
+route('PUT', '/api/youtube/(\\d{1,15})', async ({ user, params: [id], body }) => {
+  const videoId = youtube.videoIdFrom(body.url);
+  if (!videoId) fail(400, 'Cole um link de vídeo do YouTube');
+  let v;
+  try { v = await youtube.checkVideo(videoId); }
+  catch (err) { fail(400, err instanceof youtube.YtError ? err.message : 'Não consegui falar com o YouTube'); }
+  db.videos[id] = { ...v, manual: true, by: user.id, at: new Date().toISOString() }; saveDb();
+  return [200, ytOut(db.videos[id])];
+}, true);
+// volta para o vídeo automático
+route('DELETE', '/api/youtube/(\\d{1,15})', async ({ params: [id] }) => {
+  if (db.videos[id]?.manual) { delete db.videos[id]; saveDb(); }
+  return [200, { ok: true }];
+}, true);
+route('PUT', '/api/admin/youtube', async ({ user, body }) => {
+  requireAdmin(user);
+  const key = String(body.key || '').trim();
+  if (key) {
+    if (!/^[\w.-]{20,200}$/.test(key)) fail(400, 'Essa chave não parece certa. Copie de novo no painel do Google.');
+    try { await youtube.testKey(key); }
+    catch (err) { if (err.reason !== 'quota') fail(400, err instanceof youtube.YtError ? 'O Google recusou a chave: ' + err.message : 'Não consegui falar com o Google'); }
+  }
+  config.youtubeKey = key || null; ytPausedUntil = 0; saveConfig();
+  return [200, { ok: true }];
 }, true);
 route('PUT', '/api/me', async ({ user, body }) => {
   if (body.name != null) user.name = String(body.name).trim().slice(0, 60) || user.username;

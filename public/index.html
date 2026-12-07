@@ -36,12 +36,29 @@
 
   <div class="spplayer" id="spPlayer" hidden></div>
 
+  <section class="ytbox" id="ytBox" aria-label="Player do YouTube" hidden>
+    <div class="yt-head">
+      <div class="yt-t" id="ytTitle"></div>
+      <button class="sp-b" id="ytPrev" title="Anterior" aria-label="Anterior">⏮</button>
+      <button class="sp-b" id="ytNext" title="Próxima" aria-label="Próxima">⏭</button>
+      <button class="sp-b" id="ytClose" title="Fechar" aria-label="Fechar">✕</button>
+    </div>
+    <div class="yt-frame" id="ytFrame"></div>
+    <p class="yt-msg" id="ytMsg" hidden></p>
+    <div class="yt-foot"><button class="btn sm" id="ytRate">★ Avaliar</button><button class="linkbtn" id="ytSwap">vídeo errado? trocar</button></div>
+    <div class="yt-edit" id="ytEdit" hidden>
+      <form class="row" id="ytForm"><input name="url" placeholder="Cole o link do YouTube" aria-label="Link do YouTube" required><button class="btn sm">Salvar</button></form>
+      <button class="linkbtn" id="ytAuto" hidden>voltar para o vídeo automático</button>
+    </div>
+  </section>
+
   <div class="modal-bg" id="modal" hidden></div>
   <div class="toast" id="toast" hidden></div>
 
   <script src="/spotify.js"></script>
   <script src="/listening.js"></script>
   <script src="/social.js"></script>
+  <script src="/youtube.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

@@ -122,7 +122,7 @@ function trackRow(t, i, opts = {}) {
     ${opts.cover ? `<img class="tcov" src="${esc(t.album?.cover_small)}" alt="">` : '<span></span>'}
     <a class="tt" href="#/track/${t.id}">${esc(t.title)}</a>
     ${opts.artist ? `<a class="ta" href="#/artist/${t.artist?.id}">${esc(t.artist?.name)}</a>` : '<span></span>'}
-    <span class="tr">${starsHTML(r, 'sm')}${isLiked('track', t.id) ? ' <span class="heart on">♥</span>' : ''}</span>
+    <span class="tr">${starsHTML(r, 'sm')}${isLiked('track', t.id) ? ' <span class="heart on">♥</span>' : ''}${ytBtn(t.id)}</span>
     <span class="td">${dur(t.duration)}</span>
   </div>`;
 }
@@ -246,6 +246,7 @@ async function albumPage(id) {
         </div>
         ${a.genres?.data?.length ? `<div class="chips">${a.genres.data.map(g => `<a class="chip" href="#/genre/${g.id}">${esc(g.name)}</a>`).join('')}</div>` : ''}
         <p style="margin-top:14px">${spReady() ? `<button class="btn sp" data-action="spplay" data-type="album" data-id="${id}">▶ Ouvir o álbum completo</button>` : spHint()}</p>
+        <p>${ytBigBtn(tracks.map(t => t.id), 'Ouvir o álbum no YouTube')}</p>
         ${avgTracks != null ? `<p class="muted" style="margin-top:14px">Média das suas notas nas faixas: ${starsHTML(Math.round(avgTracks * 2) / 2, 'sm')} ${fmtN(avgTracks.toFixed(1))} (${rated.length}/${tracks.length} avaliadas)</p>` : ''}
       </div>
       ${actionPanel('album', id)}
@@ -274,6 +275,7 @@ async function trackPage(id) {
         </div>
         ${spReady() ? `<button class="btn sp" data-action="spplay" data-type="track" data-id="${id}">▶ Ouvir completa</button>` : ''}
         ${t.preview && !spReady() ? `<button class="btn ghost" data-action="play" data-preview="${esc(t.preview)}" data-title="${esc(t.title)}" data-artist="${esc(item.artist)}" data-cover="${esc(item.cover)}">▶ Ouvir prévia (30s)</button>` : ''}
+        ${ytBigBtn([id], 'Ouvir no YouTube')}
         ${spHint()}
       </div>
       ${actionPanel('track', id)}
@@ -566,6 +568,7 @@ async function listPage(id) {
       ${l.description ? `<p class="bio">${esc(l.description)}</p>` : ''}
       <p class="row" style="margin-top:14px">
         ${spReady() && trackIds.length ? '<button class="btn sp" id="playAll">▶ Tocar playlist</button>' : trackIds.length && state.me ? spHint() : ''}
+        ${ytBigBtn(trackIds, 'Tocar no YouTube')}
         ${edit ? `<a class="btn sm ghost" href="#/list/${l.id}/edit">Editar playlist</a>` : ''}
         ${collab ? '<button class="btn sm ghost" id="leaveList">Sair da playlist</button>' : ''}
       </p>
@@ -585,7 +588,7 @@ async function listPage(id) {
         <img class="tcov" src="${esc(i.item.cover)}" alt="">
         <a class="tt" href="#/${i.type}/${i.itemId}">${esc(i.item.title)}${i.type === 'album' ? ' <small class="muted">(álbum)</small>' : ''}</a>
         <a class="ta" href="#/artist/${i.item.artistId}">${esc(i.item.artist)}</a>
-        <span class="tr">${starsHTML(latestRating(i.type, i.itemId), 'sm')}</span>
+        <span class="tr">${starsHTML(latestRating(i.type, i.itemId), 'sm')}${i.type === 'track' ? ytBtn(i.itemId) : ''}</span>
         ${by}
       </div>`;
     }).join('')}</div>`
@@ -844,6 +847,7 @@ document.addEventListener('click', async e => {
   if (!b) return;
   const { action, type, id } = b.dataset;
   try {
+    if (action === 'ytplay') { e.preventDefault(); if (requireLogin()) await ytPlay(b.dataset.ids.split(',')); return; }
     if (action === 'spplay') { e.preventDefault(); await spPlay(type, id); return; }
     if (action === 'spprev') return SP.player?.previousTrack();
     if (action === 'spnext') return SP.player?.nextTrack();
@@ -856,12 +860,13 @@ document.addEventListener('click', async e => {
     if (action === 'play' && spReady() && b.dataset.id) { await spPlay('track', b.dataset.id); return; }
     if (action === 'play') {
       if (audio.src === b.dataset.preview && !audio.paused) { audio.pause(); return; }
+      ytPause();
       audio.src = b.dataset.preview; playingBtn = b; await audio.play();
       $('#player').hidden = false;
       $('#playerCover').src = b.dataset.cover; $('#playerTitle').textContent = b.dataset.title; $('#playerArtist').textContent = b.dataset.artist;
       return;
     }
-    if (action === 'logout') { await api('POST', '/api/auth/logout'); await refresh(); toast('Você saiu'); location.hash = '#/'; await router(); return; }
+    if (action === 'logout') { ytClose(); await api('POST', '/api/auth/logout'); await refresh(); toast('Você saiu'); location.hash = '#/'; await router(); return; }
     if (!requireLogin()) return;
     if (action === 'log') openLog(type, id);
     if (action === 'addlist') await openListPicker(type, id);
@@ -919,6 +924,18 @@ async function adminPage() {
         ${u.isAdmin ? '<span class="badge">dona</span>' : `<button class="btn sm danger" data-deluser="${esc(u.username)}" data-n="${esc(u.name)}">Excluir</button>`}
       </div>`).join('')}</div>
     </div>
+    <div class="panel" style="max-width:680px;margin-top:20px" id="ytAdmin">
+      <h3>YouTube</h3>
+      <p class="muted">${st.youtubeKey ? `🟢 Busca automática ligada. ${plural(st.videos, 'música já tem vídeo', 'músicas já têm vídeo')}.` : '⚪ Busca automática desligada. Por enquanto dá para ouvir colando o link do vídeo em cada música.'}</p>
+      ${st.youtubeEnv ? '<p class="muted">A chave está configurada na hospedagem.</p>' : st.youtubeKey ? '<button class="btn sm ghost" id="ytKeyOff">Remover a chave</button>' : `
+      <ol class="steps" style="margin:0">
+        <li>Abra <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener"><b>o painel do Google</b></a>, entre na sua conta e crie um projeto chamado <b>Rotacao</b>.</li>
+        <li>Abra <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener"><b>YouTube Data API v3</b></a> e clique em <b>Ativar</b>.</li>
+        <li>Abra <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener"><b>Credenciais</b></a> → <b>Criar credenciais</b> → <b>Chave de API</b>. Em restrições de API, escolha só <b>YouTube Data API v3</b>.</li>
+        <li>Copie a chave e cole aqui:</li>
+      </ol>
+      <form class="row" id="ytKeyForm"><input name="key" type="password" placeholder="Chave de API" autocomplete="off" required style="flex:1"><button class="btn">Salvar</button></form>`}
+    </div>
     <div class="panel" style="max-width:680px;margin-top:20px">
       <h3>Baixar backup</h3>
       <p class="muted">Um arquivo com tudo: contas, avaliações, escutas, playlists (com o histórico de alterações), mensagens e configurações.
@@ -934,6 +951,14 @@ async function adminPage() {
     </div>
     <p style="margin-top:20px"><a href="#/spotify">Configuração do Spotify →</a></p>`,
     after() {
+      $('#ytKeyForm')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        try { await api('PUT', '/api/admin/youtube', { key: e.target.key.value }); toast('Busca do YouTube ligada!'); router(true); } catch (err) { toast(err.message); }
+      });
+      $('#ytKeyOff')?.addEventListener('click', async () => {
+        if (!confirm('Desligar a busca automática do YouTube? Os vídeos já encontrados continuam.')) return;
+        try { await api('PUT', '/api/admin/youtube', { key: '' }); router(true); } catch (err) { toast(err.message); }
+      });
       document.querySelectorAll('[data-deluser]').forEach(b => b.onclick = async () => {
         const u = b.dataset.deluser;
         if (!confirm(`Excluir a conta de ${b.dataset.n} (@${u})?

@@ -142,7 +142,7 @@ async function spPlay(type, deezerId) {
   const k = type + deezerId;
   if (!SP.map[k]) SP.map[k] = type === 'track' ? await spFindTrack(deezerId) : await spFindAlbum(deezerId);
   if (!SP.map[k]) throw new Error('Não encontrei isso no Spotify');
-  audio.pause(); $('#player').hidden = true;
+  ytPause(); audio.pause(); $('#player').hidden = true;
   await sp('PUT', '/me/player/play?device_id=' + SP.deviceId, type === 'track' ? { uris: [SP.map[k]] } : { context_uri: SP.map[k] });
 }
 // toca várias faixas em sequência (playlist)
@@ -161,7 +161,7 @@ async function spPlayMany(deezerIds) {
   for (let i = 0; i < work.length; i += 4) await Promise.all(work.slice(i, i + 4).map(f => f()));
   const ok = uris.filter(Boolean);
   if (!ok.length) throw new Error('Não encontrei essas músicas no Spotify');
-  audio.pause(); $('#player').hidden = true;
+  ytPause(); audio.pause(); $('#player').hidden = true;
   await sp('PUT', '/me/player/play?device_id=' + SP.deviceId, { uris: ok });
   if (ok.length < ids.length) toast(`${ids.length - ok.length} faixa(s) não estão no Spotify e foram puladas`);
 }

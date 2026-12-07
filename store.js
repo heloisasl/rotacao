@@ -14,7 +14,7 @@ const KEYS = {
   follows: f => `${f.follower}:${f.following}`,
   shares: s => s.id,
 };
-const empty = () => ({ users: [], sessions: {}, entries: [], watchlist: [], lists: [], follows: [], plays: [], shares: [], usage: {}, config: {} });
+const empty = () => ({ users: [], sessions: {}, entries: [], watchlist: [], lists: [], follows: [], plays: [], shares: [], usage: {}, videos: {}, config: {} });
 
 function createStore({ databaseUrl, dataDir }) {
   const file = path.join(dataDir, 'db.json');
@@ -45,6 +45,7 @@ function createStore({ databaseUrl, dataDir }) {
       if (r.coll === 'plays') { db.plays.push(r.data); continue; }
       if (r.coll === 'sessions') db.sessions[r.id] = r.data;
       else if (r.coll === 'usage') db.usage[r.id] = r.data;
+      else if (r.coll === 'videos') db.videos[r.id] = r.data;
       else if (r.coll === 'config') db.config = r.data;
       else if (KEYS[r.coll]) db[r.coll].push(r.data);
       else continue;
@@ -68,6 +69,7 @@ function createStore({ databaseUrl, dataDir }) {
     for (const [c, k] of Object.entries(KEYS)) out.set(c, new Map(db[c].map(x => [k(x), JSON.stringify(x)])));
     out.set('sessions', new Map(Object.entries(db.sessions).map(([k, v]) => [k, JSON.stringify(v)])));
     out.set('usage', new Map(Object.entries(db.usage).map(([k, v]) => [k, JSON.stringify(v)])));
+    out.set('videos', new Map(Object.entries(db.videos).map(([k, v]) => [k, JSON.stringify(v)])));
     out.set('config', new Map([['app', JSON.stringify(db.config || {})]]));
     return out;
   }
