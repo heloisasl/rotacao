@@ -216,7 +216,7 @@ async function spotifyPage() {
     return {
       html: `
       <section class="hero"><div class="kind">Spotify</div><h1>Ouvir músicas inteiras no Rotação</h1>
-        <p>Para isso, o Rotação precisa de um "app" registrado no Spotify. ${state.me.isAdmin ? 'Faça uma vez só:' : 'Peça para quem administra o Rotação (a primeira conta criada) configurar.'}</p></section>
+        <p>Para isso, o Rotação precisa de um "app" registrado no Spotify. ${state.me.isAdmin ? 'Faça uma vez só:' : 'Peça para quem administra o Rotação configurar.'}</p></section>
       ${state.me.isAdmin ? `
       <ol class="steps">
         <li>Abra <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener"><b>developer.spotify.com/dashboard</b></a> e entre com sua conta Spotify (a Premium).</li>

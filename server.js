@@ -232,7 +232,8 @@ route('POST', '/api/auth/register', async ({ body, req }) => {
   const password = String(body.password || '');
   if (!/^[a-z0-9_]{3,20}$/.test(username)) fail(400, 'O usuário deve ter 3 a 20 letras, números ou _');
   if (password.length < 6) fail(400, 'A senha precisa de pelo menos 6 caracteres');
-  if (userByName(username)) fail(409, 'Esse usuário já existe');
+  // o nome da administradora fica reservado: ninguém vira dona criando uma conta com ele
+  if (userByName(username) || (db.users.length && username === ADMIN_USERNAME)) fail(409, 'Esse usuário já existe');
   const salt = crypto.randomBytes(16).toString('hex');
   const user = { id: crypto.randomUUID(), username, name: str(body.name, 60)?.trim() || username, bio: '', salt, passHash: hashPass(password, salt), createdAt: new Date().toISOString() };
   db.users.push(user);
@@ -251,12 +252,15 @@ route('POST', '/api/auth/logout', async ({ req }) => {
   delete db.sessions[cookies(req).sid]; saveDb();
   return [200, { ok: true }, { 'Set-Cookie': 'sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' }];
 });
-const isAdmin = u => !!u && db.users[0]?.id === u.id;   // a primeira conta criada administra o app
+// quem administra: a conta em ADMIN_USERNAME (hospedagem) ou, sem isso, a primeira conta criada
+const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || '').trim().toLowerCase();
+const adminUser = () => (ADMIN_USERNAME && userByName(ADMIN_USERNAME)) || db.users[0];
+const isAdmin = u => !!u && adminUser()?.id === u.id;
 const unreadOf = u => db.shares.filter(s => s.unread.includes(u.id)).length;
 route('GET', '/api/me', async ({ user }) => [200, user && { ...pub(user), isAdmin: isAdmin(user), unread: unreadOf(user), photoOff: !!user.photoOff }]);
 route('GET', '/api/config', async () => [200, { spotifyClientId: config.spotifyClientId || null }]);
 
-// administração: backup e restauração (só a primeira conta criada)
+// administração: backup e restauração (só a administradora)
 const requireAdmin = u => { if (!isAdmin(u)) fail(403, 'Só a administradora pode fazer isso'); };
 route('GET', '/api/admin/status', async ({ user }) => {
   requireAdmin(user);
@@ -314,7 +318,7 @@ route('POST', '/api/admin/restore', async ({ user, body }) => {
   return [200, { ok: true, users: db.users.length }];
 }, true, { bodyLimit: 200e6 });
 route('PUT', '/api/config', async ({ user, body }) => {
-  if (!isAdmin(user)) fail(403, 'Só a primeira conta criada (administradora) pode mudar isso');
+  if (!isAdmin(user)) fail(403, 'Só a administradora pode mudar isso');
   const id = String(body.spotifyClientId || '').trim();
   if (id && !/^[0-9a-f]{32}$/i.test(id)) fail(400, 'Client ID inválido: são 32 letras e números, copiados do painel do Spotify');
   config.spotifyClientId = id || null; saveConfig();

@@ -901,7 +901,7 @@ $('#searchForm').onsubmit = e => {
 // ---------- administração: backup e restauração ----------
 async function adminPage() {
   if (!requireLogin()) return '';
-  if (!state.me.isAdmin) return '<div class="empty">Só a administradora (a primeira conta criada) vê esta página.</div>';
+  if (!state.me.isAdmin) return '<div class="empty">Só a administradora vê esta página.</div>';
   const [st, users] = await Promise.all([api('GET', '/api/admin/status'), api('GET', '/api/admin/users')]);
   const n = v => v.toLocaleString('pt-BR');
   return {

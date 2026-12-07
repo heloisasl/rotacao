@@ -11,5 +11,7 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
+      - key: ADMIN_USERNAME   # conta que administra o site
+        value: heloisa_slino
       - key: NODE_VERSION
         value: "22"
