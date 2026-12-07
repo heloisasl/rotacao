@@ -328,9 +328,10 @@ route('PUT', '/api/config', async ({ user, body }) => {
 // A chave fica só no servidor. Cada música é buscada uma vez e o vídeo vale para todo mundo.
 const ytKey = () => process.env.YOUTUBE_API_KEY || config.youtubeKey || null;
 const YT_DAYS = { found: 30, missing: 7 };   // o YouTube pede para renovar resultados de busca a cada 30 dias
+const YT_RULES = 2;   // muda quando a escolha melhora: os vídeos automáticos antigos são buscados de novo
 const ytRunning = new Map();
 let ytPausedUntil = 0;
-const ytOut = v => ({ videoId: v.videoId, title: v.title || '', alts: v.alts || [], manual: !!v.manual, reason: v.videoId ? null : 'notfound' });
+const ytOut = v => ({ videoId: v.videoId, title: v.title || '', channel: v.channel || '', alts: v.alts || [], manual: !!v.manual, reason: v.videoId ? null : 'notfound' });
 async function ytLookup(id) {
   if (!ytKey()) return { videoId: null, reason: 'nokey' };
   if (Date.now() < ytPausedUntil) return { videoId: null, reason: 'quota' };
@@ -338,7 +339,7 @@ async function ytLookup(id) {
     const track = JSON.parse(await deezer('/track/' + id));
     if (!track.id) return { videoId: null, reason: 'error' };
     const hit = await youtube.findVideo(track, ytKey());
-    if (!db.videos[id]?.manual) { db.videos[id] = { ...(hit || { videoId: null }), at: new Date().toISOString() }; saveDb(); }
+    if (!db.videos[id]?.manual) { db.videos[id] = { ...(hit || { videoId: null }), rules: YT_RULES, at: new Date().toISOString() }; saveDb(); }
     return ytOut(db.videos[id]);
   } catch (err) {
     if (err.reason === 'quota') { ytPausedUntil = Date.now() + 30 * 60e3; return { videoId: null, reason: 'quota' }; }
@@ -348,7 +349,7 @@ async function ytLookup(id) {
 }
 route('GET', '/api/youtube/(\\d{1,15})', async ({ params: [id] }) => {
   const v = db.videos[id];
-  const fresh = v && (v.manual || Date.now() - Date.parse(v.at) < (v.videoId ? YT_DAYS.found : YT_DAYS.missing) * 864e5);
+  const fresh = v && (v.manual || v.rules === YT_RULES && Date.now() - Date.parse(v.at) < (v.videoId ? YT_DAYS.found : YT_DAYS.missing) * 864e5);
   if (fresh) return [200, ytOut(v)];
   if (!ytRunning.has(id)) ytRunning.set(id, ytLookup(id).finally(() => ytRunning.delete(id)));
   return [200, await ytRunning.get(id)];

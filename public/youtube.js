@@ -84,7 +84,7 @@ function ytOnState(s) {
 function ytOnError() {
   if (!YT_.video?.videoId) return;
   const alt = YT_.video.alts?.shift();
-  if (alt) { YT_.video.videoId = alt; return ytStart(alt); }   // tenta o vídeo reserva
+  if (alt) { YT_.video.videoId = alt; YT_.video.channel = ''; ytDraw(); return ytStart(alt); }   // tenta o vídeo reserva
   if (YT_.i < YT_.queue.length - 1 && YT_.fails++ < 10) { toast('Esse vídeo não toca aqui, pulando'); ytGo(YT_.i + 1); return; }
   ytMessage(`Esse vídeo não pode tocar fora do YouTube. <a href="https://www.youtube.com/watch?v=${esc(YT_.video.videoId)}" target="_blank" rel="noopener"><b>Abrir no YouTube ↗</b></a> ou cole outro link abaixo.`);
   $('#ytEdit').hidden = false;
@@ -119,7 +119,7 @@ function ytDraw() {
   const t = YT_.track, n = YT_.queue.length;
   $('#ytBox').hidden = false;
   document.body.classList.add('yt-open');
-  $('#ytTitle').innerHTML = t ? `<a href="#/track/${t.id}"><strong>${esc(t.title)}</strong></a><span>${esc(t.artist?.name)}${n > 1 ? ` · ${YT_.i + 1} de ${n}` : ''}</span>` : '<strong>YouTube</strong>';
+  $('#ytTitle').innerHTML = t ? `<a href="#/track/${t.id}"><strong>${esc(t.title)}</strong></a><span>${esc(t.artist?.name)}${n > 1 ? ` · ${YT_.i + 1} de ${n}` : ''}${YT_.video?.channel ? ` · canal: ${esc(YT_.video.channel)}` : ''}</span>` : '<strong>YouTube</strong>';
   $('#ytPrev').hidden = $('#ytNext').hidden = n < 2;
   $('#ytPrev').disabled = YT_.i === 0;
   $('#ytNext').disabled = YT_.i >= n - 1;
